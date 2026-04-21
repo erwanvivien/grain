@@ -1,15 +1,72 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
 import GrainPlane from "@/components/GrainPlane";
 import { presets, defaultPreset, type GrainPreset } from "@/lib/presets";
+
+const PADDING = 48; // px each side
+
+function useCanvasSize(imageUrl: string | null) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!imageUrl) return;
+
+    const img = new Image();
+    img.onload = () => {
+      const maxW = window.innerWidth - PADDING * 2;
+      const maxH = window.innerHeight - PADDING * 2;
+      const ratio = img.naturalWidth / img.naturalHeight;
+      let w = maxW;
+      let h = w / ratio;
+      if (h > maxH) {
+        h = maxH;
+        w = h * ratio;
+      }
+      setSize({ width: Math.round(w), height: Math.round(h) });
+    };
+
+    img.src = imageUrl;
+    return () => {
+      setSize(null);
+    };
+  }, [imageUrl]);
+
+  // Recompute on window resize
+  useEffect(() => {
+    if (!imageUrl) return;
+    const onResize = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = window.innerWidth - PADDING * 2;
+        const maxH = window.innerHeight - PADDING * 2;
+        const ratio = img.naturalWidth / img.naturalHeight;
+        let w = maxW;
+        let h = w / ratio;
+        if (h > maxH) {
+          h = maxH;
+          w = h * ratio;
+        }
+        setSize({ width: Math.round(w), height: Math.round(h) });
+      };
+      img.src = imageUrl;
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [imageUrl]);
+
+  return size;
+}
 
 export default function Page() {
   const [activePreset, setActivePreset] = useState<GrainPreset>(defaultPreset);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [seed, setSeed] = useState(() => Math.random() * 100);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const canvasSize = useCanvasSize(imageUrl);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -22,11 +79,40 @@ export default function Page() {
   }
 
   return (
-    <main style={{ height: "100vh", background: "#0b0b0f", position: "relative" }}>
-      {imageUrl ? (
-        <Canvas>
-          <GrainPlane controls={activePreset} imageUrl={imageUrl} seed={seed} />
-        </Canvas>
+    <main
+      style={{
+        height: "100vh",
+        background: "#0b0b0f",
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
+      {/* Canvas area */}
+      {imageUrl && canvasSize ? (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Canvas
+            style={{
+              width: canvasSize.width,
+              height: canvasSize.height,
+              display: "block",
+            }}
+            gl={{ antialias: false }}
+          >
+            <GrainPlane
+              controls={activePreset}
+              imageUrl={imageUrl}
+              seed={seed}
+            />
+          </Canvas>
+        </div>
       ) : (
         <div
           style={{
@@ -41,12 +127,21 @@ export default function Page() {
             userSelect: "none",
           }}
         >
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+          <svg
+            width="48"
+            height="48"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.2"
+          >
             <rect x="3" y="3" width="18" height="18" rx="2" />
             <circle cx="8.5" cy="8.5" r="1.5" />
             <polyline points="21 15 16 10 5 21" />
           </svg>
-          <span style={{ fontSize: 14, letterSpacing: "0.05em" }}>Upload an image to get started</span>
+          <span style={{ fontSize: 14, letterSpacing: "0.05em" }}>
+            Upload an image to get started
+          </span>
         </div>
       )}
 
@@ -63,13 +158,15 @@ export default function Page() {
         {imageUrl && (
           <button
             onClick={() => setSeed(Math.random() * 100)}
-            title="Roll a new grain frame"
             style={btnStyle("subtle")}
           >
             ↻ Roll grain
           </button>
         )}
-        <button onClick={() => fileInputRef.current?.click()} style={btnStyle("default")}>
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          style={btnStyle("default")}
+        >
           Upload image
         </button>
       </div>
@@ -101,7 +198,9 @@ export default function Page() {
               key={key}
               onClick={() => setActivePreset(preset)}
               style={{
-                background: active ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.05)",
+                background: active
+                  ? "rgba(255,255,255,0.18)"
+                  : "rgba(255,255,255,0.05)",
                 border: active
                   ? "1px solid rgba(255,255,255,0.5)"
                   : "1px solid rgba(255,255,255,0.12)",
@@ -129,7 +228,10 @@ export default function Page() {
 function btnStyle(variant: "default" | "subtle"): React.CSSProperties {
   return {
     background: variant === "subtle" ? "transparent" : "rgba(255,255,255,0.08)",
-    border: variant === "subtle" ? "1px solid rgba(255,255,255,0.1)" : "1px solid rgba(255,255,255,0.18)",
+    border:
+      variant === "subtle"
+        ? "1px solid rgba(255,255,255,0.1)"
+        : "1px solid rgba(255,255,255,0.18)",
     color: variant === "subtle" ? "rgba(255,255,255,0.5)" : "#fff",
     fontFamily: "inherit",
     fontSize: 13,
