@@ -62,8 +62,35 @@ function createMaterial(): THREE.ShaderMaterial {
 
       varying vec2 vUv;
 
-      float random(vec2 uv) {
-        return fract(sin(dot(uv, vec2(12.9898, 78.233))) * 43758.5453);
+      // mod289 keeps coordinates in a safe range before sin() — prevents float
+      // precision loss that causes visible tile seams at large coordinate values
+      vec2 mod289(vec2 p) { return p - floor(p * (1.0 / 289.0)) * 289.0; }
+
+      vec2 gradHash(vec2 p) {
+        p = mod289(p); // clamp before sin() to avoid precision artifacts
+        p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+        return normalize(fract(sin(p) * 43758.5453) * 2.0 - 1.0);
+      }
+
+      // Classic Perlin noise — range approx [-0.7, 0.7]
+      float perlin(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); // quintic ease
+
+        float n00 = dot(gradHash(i),                 f);
+        float n10 = dot(gradHash(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+        float n01 = dot(gradHash(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+        float n11 = dot(gradHash(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+
+        return mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);
+      }
+
+      // Single-pass grain: seed nudges into a different part of the noise field.
+      // Multipliers are small so lattice coords stay well within float precision.
+      float grain(vec2 uv, float scale, float seed) {
+        vec2 p = uv * scale + vec2(seed * 1.973, seed * 1.331);
+        return perlin(p) * 1.42; // rescale to roughly [-1, 1]
       }
 
       void main() {
@@ -80,29 +107,21 @@ function createMaterial(): THREE.ShaderMaterial {
         vec3 color = texture2D(uTexture, texUv).rgb;
         float lum = dot(color, vec3(0.299, 0.587, 0.114));
 
-        // Grain computed in screen UV space — frozen per seed
-        float fine   = random(vUv * uSize          + uSeed);
-        float mid    = random(vUv * (uSize * 0.3)  + uSeed * 0.7);
-        float coarse = random(vUv * (uSize * 0.08) + uSeed * 0.3);
+        // Monochrome grain
+        float grainMono = grain(vUv, uSize, uSeed);
 
-        fine   = fine   * 2.0 - 1.0;
-        mid    = mid    * 2.0 - 1.0;
-        coarse = coarse * 2.0 - 1.0;
-
-        float grainMono = fine * 0.5 + mid * 0.35 + coarse * 0.15;
-
+        // Tone-aware mask: more grain in shadows / midtones, falls off in highlights
         float mask = 1.0 - smoothstep(0.5, 1.0, lum);
         mask = mix(mask, 1.0 - abs(lum - 0.5) * 2.0, uMidtone);
         mask = mix(1.0, mask, uShadowBias);
 
-        vec3 chroma = vec3(
-          random(vUv * 300.0 + uSeed + 1.0),
-          random(vUv * 300.0 + uSeed + 2.0),
-          random(vUv * 300.0 + uSeed + 3.0)
-        ) * 2.0 - 1.0;
+        // Chroma grain: three independent passes, each shifted far in noise space
+        float cr = grain(vUv, uSize * 0.8, uSeed + 100.0);
+        float cg = grain(vUv, uSize * 0.8, uSeed + 200.0);
+        float cb = grain(vUv, uSize * 0.8, uSeed + 300.0);
 
-        vec3 grain = vec3(grainMono) * mask + chroma * uChroma;
-        vec3 finalColor = color + grain * uIntensity;
+        vec3 g = vec3(grainMono) * mask + vec3(cr, cg, cb) * uChroma;
+        vec3 finalColor = color + g * uIntensity;
 
         gl_FragColor = vec4(finalColor, 1.0);
       }

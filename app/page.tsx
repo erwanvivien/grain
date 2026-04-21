@@ -8,7 +8,7 @@ import { presets, defaultPreset, type GrainPreset } from "@/lib/presets";
 export default function Page() {
   const [activePreset, setActivePreset] = useState<GrainPreset>(defaultPreset);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [seed, setSeed] = useState(() => Math.random() * 1000);
+  const [seed, setSeed] = useState(() => Math.random() * 100);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -62,7 +62,7 @@ export default function Page() {
       >
         {imageUrl && (
           <button
-            onClick={() => setSeed(Math.random() * 1000)}
+            onClick={() => setSeed(Math.random() * 100)}
             title="Roll a new grain frame"
             style={btnStyle("subtle")}
           >
