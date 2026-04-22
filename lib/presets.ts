@@ -20,7 +20,7 @@ export const presets: Record<string, GrainPreset> = {
   },
   warm: {
     label: "Warm",
-    intensity: 0.06,
+    intensity: 0.09,
     size: 180,
     softness: 0.35,
     shadowBias: 0.75,
@@ -29,7 +29,7 @@ export const presets: Record<string, GrainPreset> = {
   },
   cold: {
     label: "Cold",
-    intensity: 0.04,
+    intensity: 0.06,
     size: 200,
     softness: 0.15,
     shadowBias: 0.55,
@@ -38,7 +38,7 @@ export const presets: Record<string, GrainPreset> = {
   },
   photographic: {
     label: "Photographic",
-    intensity: 0.035,
+    intensity: 0.055,
     size: 250,
     softness: 0.2,
     shadowBias: 0.6,
@@ -47,8 +47,8 @@ export const presets: Record<string, GrainPreset> = {
   },
   cinematic: {
     label: "Cinematic",
-    intensity: 0.09,
-    size: 140,
+    intensity: 0.13,
+    size: 170,
     softness: 0.4,
     shadowBias: 0.85,
     midtoneBoost: 0.7,
@@ -56,7 +56,7 @@ export const presets: Record<string, GrainPreset> = {
   },
   dream: {
     label: "Dream",
-    intensity: 0.08,
+    intensity: 0.12,
     size: 120,
     softness: 0.55,
     shadowBias: 0.9,
@@ -65,7 +65,7 @@ export const presets: Record<string, GrainPreset> = {
   },
   dust: {
     label: "Dust",
-    intensity: 0.14,
+    intensity: 0.2,
     size: 90,
     softness: 0.45,
     shadowBias: 1.0,

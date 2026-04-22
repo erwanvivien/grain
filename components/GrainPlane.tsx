@@ -86,7 +86,7 @@ function createMaterial(): THREE.ShaderMaterial {
         vec2 f = fract(p);
         vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); // quintic ease
 
-        float n00 = dot(gradHash(i),                 f);
+        float n00 = dot(gradHash(i),                  f);
         float n10 = dot(gradHash(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
         float n01 = dot(gradHash(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
         float n11 = dot(gradHash(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
@@ -94,11 +94,38 @@ function createMaterial(): THREE.ShaderMaterial {
         return mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);
       }
 
-      // Single-pass grain: seed nudges into a different part of the noise field.
-      // Multipliers are small so lattice coords stay well within float precision.
+      // Fast scalar hash — for the high-frequency speckle layer
+      float hash1(vec2 p) {
+        p = mod289(p);
+        float h = dot(p, vec2(127.1, 311.7));
+        return fract(sin(h) * 43758.5453) * 2.0 - 1.0;
+      }
+
+      // Film grain = smooth Perlin structure + sharp speckle layer.
+      // The speckle is smoothed slightly via bilinear interp between four hash
+      // lattice points — just enough to round the crystals without losing bite.
       float grain(vec2 uv, float scale, float seed) {
         vec2 p = uv * scale + vec2(seed * 1.973, seed * 1.331);
-        return perlin(p) * 1.42; // rescale to roughly [-1, 1]
+
+        // Smooth Perlin: large-scale grain clumps (how silver halide clusters)
+        float smooth_ = perlin(p) * 1.42;
+
+        // Sharp speckle: fine crystalline structure — bilinear hash, NOT Perlin
+        vec2 pi = floor(p * 2.0);
+        vec2 pf = fract(p * 2.0);
+        vec2 pu = pf * pf * (3.0 - 2.0 * pf); // smoothstep
+        float speckle = mix(
+          mix(hash1(pi),                hash1(pi + vec2(1.0, 0.0)), pu.x),
+          mix(hash1(pi + vec2(0.0,1.0)), hash1(pi + vec2(1.0, 1.0)), pu.x),
+          pu.y
+        );
+
+        // Blend: 60% smooth structure, 40% sharp speckle
+        float g = smooth_ * 0.6 + speckle * 0.4;
+
+        // Contrast curve: push midtones toward ±1, making crystals pop.
+        // sign(g)*pow(abs(g), 0.7) sharpens without hard-clipping.
+        return sign(g) * pow(abs(g), 0.65);
       }
 
       // 9-tap Gaussian blur in UV space
