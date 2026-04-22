@@ -2,10 +2,26 @@
 
 import { useRef, useState, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
+import { SlidersHorizontal, X, RefreshCw, Upload } from "lucide-react";
 import GrainPlane from "@/components/GrainPlane";
 import { presets, defaultPreset, type GrainPreset } from "@/lib/presets";
 
-const PADDING = 48; // px each side
+const PADDING = 48;
+
+const SLIDERS: {
+  key: keyof GrainPreset;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+}[] = [
+  { key: "intensity", label: "Intensity", min: 0, max: 0.4, step: 0.001 },
+  { key: "size", label: "Size", min: 30, max: 400, step: 1 },
+  { key: "softness", label: "Softness", min: 0, max: 1, step: 0.01 },
+  { key: "chroma", label: "Chroma", min: 0, max: 0.5, step: 0.01 },
+  { key: "shadowBias", label: "Shadow bias", min: 0, max: 1, step: 0.01 },
+  { key: "midtoneBoost", label: "Midtone boost", min: 0, max: 1, step: 0.01 },
+];
 
 function useCanvasSize(imageUrl: string | null) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(
@@ -14,38 +30,14 @@ function useCanvasSize(imageUrl: string | null) {
 
   useEffect(() => {
     if (!imageUrl) return;
-
-    const img = new Image();
-    img.onload = () => {
-      const maxW = window.innerWidth - PADDING * 2;
-      const maxH = window.innerHeight - PADDING * 2;
-      const ratio = img.naturalWidth / img.naturalHeight;
-      let w = maxW;
-      let h = w / ratio;
-      if (h > maxH) {
-        h = maxH;
-        w = h * ratio;
-      }
-      setSize({ width: Math.round(w), height: Math.round(h) });
-    };
-
-    img.src = imageUrl;
-    return () => {
-      setSize(null);
-    };
-  }, [imageUrl]);
-
-  // Recompute on window resize
-  useEffect(() => {
-    if (!imageUrl) return;
-    const onResize = () => {
+    const compute = () => {
       const img = new Image();
       img.onload = () => {
         const maxW = window.innerWidth - PADDING * 2;
         const maxH = window.innerHeight - PADDING * 2;
         const ratio = img.naturalWidth / img.naturalHeight;
-        let w = maxW;
-        let h = w / ratio;
+        let w = maxW,
+          h = w / ratio;
         if (h > maxH) {
           h = maxH;
           w = h * ratio;
@@ -54,8 +46,12 @@ function useCanvasSize(imageUrl: string | null) {
       };
       img.src = imageUrl;
     };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    compute();
+    window.addEventListener("resize", compute);
+    return () => {
+      setSize(null);
+      window.removeEventListener("resize", compute);
+    };
   }, [imageUrl]);
 
   return size;
@@ -63,10 +59,16 @@ function useCanvasSize(imageUrl: string | null) {
 
 export default function Page() {
   const [activePreset, setActivePreset] = useState<GrainPreset>(defaultPreset);
+  const [customControls, setCustomControls] =
+    useState<GrainPreset>(defaultPreset);
+  const [isCustom, setIsCustom] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [seed, setSeed] = useState(() => Math.random() * 100);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasSize = useCanvasSize(imageUrl);
+
+  const controls = isCustom ? customControls : activePreset;
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -78,6 +80,17 @@ export default function Page() {
     });
   }
 
+  function handlePresetClick(preset: GrainPreset) {
+    setActivePreset(preset);
+    setCustomControls(preset);
+    setIsCustom(false);
+  }
+
+  function handleSlider(key: keyof GrainPreset, value: number) {
+    setCustomControls((prev) => ({ ...prev, [key]: value }));
+    setIsCustom(true);
+  }
+
   return (
     <main
       style={{
@@ -87,7 +100,7 @@ export default function Page() {
         overflow: "hidden",
       }}
     >
-      {/* Canvas area */}
+      {/* Canvas */}
       {imageUrl && canvasSize ? (
         <div
           style={{
@@ -106,11 +119,7 @@ export default function Page() {
             }}
             gl={{ antialias: false }}
           >
-            <GrainPlane
-              controls={activePreset}
-              imageUrl={imageUrl}
-              seed={seed}
-            />
+            <GrainPlane controls={controls} imageUrl={imageUrl} seed={seed} />
           </Canvas>
         </div>
       ) : (
@@ -145,7 +154,7 @@ export default function Page() {
         </div>
       )}
 
-      {/* Top bar */}
+      {/* Top-right actions */}
       <div
         style={{
           position: "absolute",
@@ -159,15 +168,24 @@ export default function Page() {
           <button
             onClick={() => setSeed(Math.random() * 100)}
             style={btnStyle("subtle")}
+            title="Roll grain"
           >
-            ↻ Roll grain
+            <RefreshCw size={14} />
           </button>
         )}
+        <button
+          onClick={() => setSettingsOpen((v) => !v)}
+          style={btnStyle(settingsOpen ? "active" : "subtle")}
+          title="Settings"
+        >
+          <SlidersHorizontal size={14} />
+        </button>
         <button
           onClick={() => fileInputRef.current?.click()}
           style={btnStyle("default")}
         >
-          Upload image
+          <Upload size={14} style={{ marginRight: 6 }} />
+          Upload
         </button>
       </div>
       <input
@@ -177,6 +195,104 @@ export default function Page() {
         style={{ display: "none" }}
         onChange={handleFileChange}
       />
+
+      {/* Settings panel */}
+      {settingsOpen && (
+        <div
+          style={{
+            position: "absolute",
+            top: 64,
+            right: 20,
+            width: 260,
+            background: "rgba(14,14,18,0.92)",
+            border: "1px solid rgba(255,255,255,0.1)",
+            borderRadius: 10,
+            backdropFilter: "blur(16px)",
+            padding: "16px 20px 20px",
+            fontFamily: "inherit",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 16,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 11,
+                letterSpacing: "0.1em",
+                textTransform: "uppercase",
+                color: "rgba(255,255,255,0.4)",
+              }}
+            >
+              {isCustom ? "Custom" : controls.label}
+            </span>
+            <button
+              onClick={() => setSettingsOpen(false)}
+              style={{
+                background: "none",
+                border: "none",
+                color: "rgba(255,255,255,0.3)",
+                cursor: "pointer",
+                padding: 0,
+                display: "flex",
+              }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            {SLIDERS.map(({ key, label, min, max, step }) => (
+              <label
+                key={key}
+                style={{ display: "flex", flexDirection: "column", gap: 5 }}
+              >
+                <div
+                  style={{ display: "flex", justifyContent: "space-between" }}
+                >
+                  <span
+                    style={{
+                      fontSize: 11,
+                      color: "rgba(255,255,255,0.5)",
+                      letterSpacing: "0.04em",
+                    }}
+                  >
+                    {label}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      color: "rgba(255,255,255,0.3)",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {(controls[key] as number).toFixed(key === "size" ? 0 : 2)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={controls[key] as number}
+                  onChange={(e) =>
+                    handleSlider(key, parseFloat(e.target.value))
+                  }
+                  style={{
+                    width: "100%",
+                    accentColor: "rgba(255,255,255,0.7)",
+                    cursor: "pointer",
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Preset strip */}
       <div
@@ -192,11 +308,11 @@ export default function Page() {
         }}
       >
         {Object.entries(presets).map(([key, preset]) => {
-          const active = preset === activePreset;
+          const active = !isCustom && preset === activePreset;
           return (
             <button
               key={key}
-              onClick={() => setActivePreset(preset)}
+              onClick={() => handlePresetClick(preset)}
               style={{
                 background: active
                   ? "rgba(255,255,255,0.18)"
@@ -225,20 +341,31 @@ export default function Page() {
   );
 }
 
-function btnStyle(variant: "default" | "subtle"): React.CSSProperties {
+function btnStyle(
+  variant: "default" | "subtle" | "active"
+): React.CSSProperties {
   return {
-    background: variant === "subtle" ? "transparent" : "rgba(255,255,255,0.08)",
+    background:
+      variant === "default"
+        ? "rgba(255,255,255,0.08)"
+        : variant === "active"
+        ? "rgba(255,255,255,0.15)"
+        : "transparent",
     border:
-      variant === "subtle"
-        ? "1px solid rgba(255,255,255,0.1)"
-        : "1px solid rgba(255,255,255,0.18)",
+      variant === "default"
+        ? "1px solid rgba(255,255,255,0.18)"
+        : variant === "active"
+        ? "1px solid rgba(255,255,255,0.35)"
+        : "1px solid rgba(255,255,255,0.1)",
     color: variant === "subtle" ? "rgba(255,255,255,0.5)" : "#fff",
     fontFamily: "inherit",
     fontSize: 13,
     letterSpacing: "0.06em",
-    padding: "8px 16px",
+    padding: "8px 12px",
     borderRadius: 6,
     cursor: "pointer",
     backdropFilter: "blur(8px)",
+    display: "flex",
+    alignItems: "center",
   };
 }
