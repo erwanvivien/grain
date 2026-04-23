@@ -2,7 +2,13 @@
 
 import { useRef, useState, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
-import { SlidersHorizontal, X, RefreshCw, Upload } from "lucide-react";
+import {
+  SlidersHorizontal,
+  X,
+  RefreshCw,
+  Upload,
+  Download,
+} from "lucide-react";
 import GrainPlane from "@/components/GrainPlane";
 import { presets, defaultPreset, type GrainPreset } from "@/lib/presets";
 import s from "./page.module.css";
@@ -72,16 +78,30 @@ export default function Page() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [seed, setSeed] = useState(() => Math.random() * 100);
+  const [file, setFile] = useState<File>();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasAreaRef = useRef<HTMLDivElement>(null);
   const canvasSize = useCanvasSize(imageUrl, canvasAreaRef);
 
   const controls = isCustom ? customControls : activePreset;
 
+  function handleDownload() {
+    const canvas = canvasAreaRef.current?.querySelector("canvas");
+    if (!canvas || file === undefined) {
+      return;
+    }
+    const url = canvas.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `grain_${file.name}`;
+    a.click();
+  }
+
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = URL.createObjectURL(file);
+    setFile(file);
     setImageUrl((prev) => {
       if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
       return url;
@@ -104,13 +124,22 @@ export default function Page() {
       {/* Top bar */}
       <div className={s.topBar}>
         {imageUrl && (
-          <button
-            className={`${s.btn} ${s.btnSubtle}`}
-            onClick={() => setSeed(Math.random() * 100)}
-            title="Roll grain"
-          >
-            <RefreshCw size={14} />
-          </button>
+          <>
+            <button
+              className={`${s.btn} ${s.btnSubtle}`}
+              onClick={() => setSeed(Math.random() * 100)}
+              title="Roll grain"
+            >
+              <RefreshCw size={14} />
+            </button>
+            <button
+              className={`${s.btn} ${s.btnSubtle}`}
+              onClick={handleDownload}
+              title="Download image"
+            >
+              <Download size={14} />
+            </button>
+          </>
         )}
         <button
           className={`${s.btn} ${settingsOpen ? s.btnActive : s.btnSubtle}`}
@@ -138,7 +167,7 @@ export default function Page() {
           <Canvas
             className={s.canvas}
             style={{ width: canvasSize.width, height: canvasSize.height }}
-            gl={{ antialias: false }}
+            gl={{ antialias: false, preserveDrawingBuffer: true }}
           >
             <GrainPlane controls={controls} imageUrl={imageUrl} seed={seed} />
           </Canvas>
